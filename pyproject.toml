@@ -65,6 +65,6 @@ nanogemm = "nanogemm.cli:main"
 nanogemm-mcp = "nanogemm.mcp_server:main_mcp"
 
 [project.urls]
-Homepage = "https://github.com/eminsk/nanogemm"
+Homepage = "https://eminsk.github.io/#nanogemm"
 Repository = "https://github.com/eminsk/nanogemm"
 Issues = "https://github.com/eminsk/nanogemm/issues"
