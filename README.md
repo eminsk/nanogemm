@@ -41,7 +41,7 @@
 | **Conda (conda-forge)** | `conda install -c conda-forge nanogemm` |
 | **Conda (Anaconda Cloud)** | `conda install -c m_n_nik nanogemm` |
 | **Ubuntu / Debian (APT PPA)** | `curl -sS https://eminsk.github.io/ppa/setup.sh \| sudo bash`<br>`sudo apt install python3-nanogemm` |
-| **Ubuntu / Debian (.deb)** | `sudo dpkg -i python3-nanogemm_0.3.12-1_amd64.deb` |
+| **Ubuntu / Debian (.deb)** | `sudo dpkg -i python3-nanogemm_0.3.8-1_amd64.deb` |
 
 ```bash
 pip install nanogemm
