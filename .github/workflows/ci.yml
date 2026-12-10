@@ -30,6 +30,16 @@ jobs:
           - "pypy-3.10"
           - "pypy-3.11"
           - "pypy-3.12"
+        exclude:
+          - os: ubuntu-latest
+            python-version: "3.8"
+          - os: ubuntu-latest
+            python-version: "3.9"
+        include:
+          - os: ubuntu-22.04
+            python-version: "3.8"
+          - os: ubuntu-22.04
+            python-version: "3.9"
 
     steps:
     - uses: actions/checkout@v4
@@ -39,6 +49,10 @@ jobs:
       with:
         python-version: ${{ matrix.python-version }}
         allow-prereleases: true
+
+    - name: Build native SIMD shared library (Linux / macOS)
+      if: runner.os != 'Windows'
+      run: bash asm/build.sh
 
     - name: Install package and dependencies
       run: |
