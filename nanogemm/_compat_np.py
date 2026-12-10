@@ -726,9 +726,11 @@ def add(x1: Any, x2: Any, out: Optional[ndarray] = None) -> ndarray:
     return res
 
 
-def maximum(x1: Any, x2: Any, out: Optional[ndarray] = None) -> ndarray:
+def maximum(x1: Any, x2: Any, out: Optional[ndarray] = None) -> Any:
     if isscalar(x1) and isscalar(x2):
         return builtins.max(x1, x2)
+    if isscalar(x1) and not isscalar(x2):
+        x1, x2 = x2, x1
     a = asarray(x1)
     b_val = x2 if isscalar(x2) else None
     res = ndarray(a.shape, dtype=a.dtype)
@@ -745,9 +747,11 @@ def maximum(x1: Any, x2: Any, out: Optional[ndarray] = None) -> ndarray:
     return res
 
 
-def minimum(x1: Any, x2: Any, out: Optional[ndarray] = None) -> ndarray:
+def minimum(x1: Any, x2: Any, out: Optional[ndarray] = None) -> Any:
     if isscalar(x1) and isscalar(x2):
         return builtins.min(x1, x2)
+    if isscalar(x1) and not isscalar(x2):
+        x1, x2 = x2, x1
     a = asarray(x1)
     b_val = x2 if isscalar(x2) else None
     res = ndarray(a.shape, dtype=a.dtype)

@@ -102,6 +102,8 @@ def test_compat_np_scientific_helpers():
     assert norms.shape == (2, 1)
     assert pytest.approx(float(norms[0, 0]), rel=1e-4) == 1.0
     assert pytest.approx(float(norms[1, 0]), rel=1e-4) == 5.0
+    assert _compat_np.maximum(0.0, _compat_np.array([-1.0, 2.0])).tolist() == [0.0, 2.0]
+    assert _compat_np.minimum(1.0, _compat_np.array([-1.0, 2.0])).tolist() == [-1.0, 1.0]
 
 
 def test_hybrid_routing_decisions():

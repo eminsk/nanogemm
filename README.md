@@ -41,7 +41,7 @@
 | **Conda (conda-forge)** | `conda install -c conda-forge nanogemm` |
 | **Conda (Anaconda Cloud)** | `conda install -c m_n_nik nanogemm` |
 | **Ubuntu / Debian (APT PPA)** | `curl -sS https://eminsk.github.io/ppa/setup.sh \| sudo bash`<br>`sudo apt install python3-nanogemm` |
-| **Ubuntu / Debian (.deb)** | `sudo dpkg -i python3-nanogemm_0.4.1-1_amd64.deb` |
+| **Ubuntu / Debian (.deb)** | `sudo dpkg -i python3-nanogemm_0.4.2-1_amd64.deb` |
 
 ```bash
 pip install nanogemm
@@ -49,7 +49,7 @@ pip install nanogemm
 uv add nanogemm
 ```
 
-**NanoGEMM v0.4.1** is a minimalist, bare-metal General Matrix Multiplication (GEMM) engine with **adaptive hybrid NumPy routing** and **built-in NumPy integration (`ng.np`)**, designed for sub-microsecond CPU inference and high-performance computing in Python.
+**NanoGEMM v0.4.2** is a minimalist, bare-metal General Matrix Multiplication (GEMM) engine with **adaptive hybrid NumPy routing** and **built-in NumPy integration (`ng.np`)**, designed for sub-microsecond CPU inference and high-performance computing in Python.
 
 Built with direct **AVX2 / FMA (256-bit SIMD)**, **ARM NEON (128-bit SIMD)**, and **Flat Assembler (FASM)** microkernels, NanoGEMM automatically runs its bare-metal SIMD engine wherever NumPy is slower (small/medium/skinny matrices, INT8, batched attention) and delegates large dense GEMMs to multi-threaded NumPy BLAS — guaranteeing **zero slowdown across all matrix sizes**.
 
