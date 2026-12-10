@@ -2,7 +2,7 @@
 
 pkgname=python-nanogemm
 _name=nanogemm
-pkgver=0.4.0
+pkgver=0.4.1
 pkgrel=1
 pkgdesc="Minimalist, bare-metal SIMD & Assembly GEMM engine for Python"
 arch=('x86_64' 'aarch64')
@@ -19,7 +19,7 @@ makedepends=(
   'python-setuptools'
 )
 source=("https://files.pythonhosted.org/packages/source/${_name::1}/${_name}/${_name}-${pkgver}.tar.gz")
-sha256sums=('cb256852d188caac52561533b46c8347ddab356cb548af89125e501f4cfa65dd')
+sha256sums=('70445fec8a72d8d1e46268b0613d4962e3697f60956b000148aa3b77e7fa76c0')
 
 build() {
   cd "${srcdir}/${_name}-${pkgver}"

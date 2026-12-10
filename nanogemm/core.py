@@ -1210,6 +1210,55 @@ def score_batch(
             return out_buf.ravel()
         return out_buf.ravel()
 
+    if isinstance(features, _compat_np.ndarray):
+        if features.ndim == 1:
+            features = features.reshape((1, features.size))
+        if features.ndim != 2:
+            raise ValueError(f"features must be 2D array, got {features.ndim}D")
+        N, K = features.shape
+
+        if isinstance(weights, _compat_np.ndarray):
+            if weights.ndim == 1:
+                w = weights.reshape((K, 1))
+                flatten_1d = True
+            elif weights.ndim == 2 and weights.shape[1] == 1:
+                w = weights
+                flatten_1d = True
+            else:
+                w = weights
+                flatten_1d = False
+        else:
+            w_arr = _compat_np.array(weights, dtype=_compat_np.float32)
+            if w_arr.ndim == 1:
+                w = w_arr.reshape((K, 1))
+                flatten_1d = True
+            else:
+                w = w_arr
+                flatten_1d = w.ndim == 2 and w.shape[1] == 1
+
+        M_out = w.shape[1]
+        out_buf = _compat_np.empty((N, M_out), dtype=_compat_np.float32)
+        matmul(features, w, out=out_buf)
+
+        if isinstance(bias, _compat_np.ndarray):
+            out_buf = out_buf + bias
+        elif bias != 0.0:
+            out_buf = out_buf + float(bias)
+
+        if activation == "sigmoid":
+            out_buf = _compat_np.clip(out_buf, -30.0, 30.0)
+            res = 1.0 / (1.0 + _compat_np.exp(-out_buf))
+        elif activation == "relu":
+            res = _compat_np.maximum(0.0, out_buf)
+        else:
+            res = out_buf
+
+        final = res.ravel() if flatten_1d else res
+        if out is not None and isinstance(out, _compat_np.ndarray) and out.shape == final.shape:
+            out[:] = final
+            return out
+        return final
+
     import math
 
     if shape is not None:
@@ -1231,11 +1280,6 @@ def score_batch(
             raise ValueError("shape=(N, K) required when features is a 1D flat sequence")
     elif isinstance(features, ctypes.Array):
         raise ValueError("shape=(N, K) required when features is a ctypes.Array")
-    elif isinstance(features, _compat_np.ndarray):
-        if features.ndim != 2:
-            raise ValueError(f"features must be 2D array, got {features.ndim}D")
-        N, K = features.shape
-        c_x = features._buf
     else:
         raise TypeError(f"Unsupported features type: {type(features)}")
 
@@ -1250,9 +1294,6 @@ def score_batch(
     elif isinstance(weights, ctypes.Array):
         flat_w = [float(weights[i]) for i in range(K)]
         c_w = weights
-    elif isinstance(weights, _compat_np.ndarray):
-        flat_w = [float(weights._buf[i]) for i in range(K)]
-        c_w = weights._buf
     else:
         raise TypeError(f"Unsupported weights type: {type(weights)}")
 

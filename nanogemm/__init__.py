@@ -2,7 +2,7 @@
 NanoGEMM: Minimalist, bare-metal SIMD & Assembly Matrix Multiplication Engine.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 from nanogemm.core import (
     np,

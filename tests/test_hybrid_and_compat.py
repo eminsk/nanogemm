@@ -49,15 +49,59 @@ def test_compat_np_layer_directly():
     ci32 = ng.matmul_int8(ai8, bi8)
     assert ci32.tolist() == [[19, 22], [43, 50]]
 
-    # score_batch on NanoArray
+    # score_batch on NanoArray (1D weights & 2D multi-weights with array bias)
     scores = ng.score_batch(
         _compat_np.array([[1.0, 0.5, -1.0], [2.0, -1.0, 0.0]], dtype=_compat_np.float32),
         _compat_np.array([0.5, 1.0, -0.5], dtype=_compat_np.float32),
         bias=0.2,
         activation="sigmoid",
     )
+    assert isinstance(scores, _compat_np.ndarray)
     assert len(scores) == 2
-    assert pytest.approx(scores[0], rel=1e-3) == 0.84553
+    assert pytest.approx(float(scores[0]), rel=1e-3) == 0.84553
+
+    multi_scores = ng.score_batch(
+        _compat_np.ones((3, 2), dtype=_compat_np.float32),
+        _compat_np.ones((2, 2), dtype=_compat_np.float32),
+        bias=_compat_np.array([0.5, 1.0], dtype=_compat_np.float32),
+        activation="linear",
+    )
+    assert multi_scores.shape == (3, 2)
+    assert pytest.approx(float(multi_scores[0, 0]), rel=1e-4) == 2.5
+    assert pytest.approx(float(multi_scores[0, 1]), rel=1e-4) == 3.0
+
+
+def test_compat_np_scientific_helpers():
+    arr = _compat_np.array([1.0, -2.0, 3.0, _compat_np.nan], dtype=_compat_np.float64)
+    assert _compat_np.isfinite(1.5) is True
+    assert _compat_np.isfinite(_compat_np.nan) is False
+    assert _compat_np.isnan(_compat_np.nan) is True
+    assert bool(_compat_np.isfinite(arr).all()) is False
+    assert bool(_compat_np.isnan(arr).any()) is True
+
+    clean = _compat_np.array([1.0, -2.0, 3.0, 4.0], dtype=_compat_np.float64)
+    pos = _compat_np.where(clean > 0, clean, 0.0)
+    assert pos.tolist() == [1.0, 0.0, 3.0, 4.0]
+    assert pytest.approx(_compat_np.mean(pos)) == 2.0
+    assert _compat_np.diff(clean).tolist() == [-3.0, 5.0, 1.0]
+
+    # Boolean mask indexing and assignment
+    mask = clean < 0
+    assert clean[mask].tolist() == [-2.0]
+    clean[mask] = 0.0
+    assert clean.tolist() == [1.0, 0.0, 3.0, 4.0]
+
+    # Scalar type checks & shares_memory / copyto / linalg.norm(axis=1, keepdims=True)
+    assert _compat_np.isscalar(3.14)
+    assert isinstance(_compat_np.floating(1.0), _compat_np.floating)
+    assert isinstance(_compat_np.integer(1), _compat_np.integer)
+    assert isinstance(_compat_np.bool_(True), _compat_np.bool_)
+    view = clean.reshape((2, 2))
+    assert _compat_np.shares_memory(clean, view)
+    norms = _compat_np.linalg.norm(view, axis=1, keepdims=True)
+    assert norms.shape == (2, 1)
+    assert pytest.approx(float(norms[0, 0]), rel=1e-4) == 1.0
+    assert pytest.approx(float(norms[1, 0]), rel=1e-4) == 5.0
 
 
 def test_hybrid_routing_decisions():
