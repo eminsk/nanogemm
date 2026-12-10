@@ -61,6 +61,8 @@ def main() -> None:
         print(f"  • Version:       {info['version']}")
         print(f"  • SIMD ISA:      {info['simd_isa']}")
         print(f"  • Backend:       {info['active_backend']}")
+        print(f"  • NumPy Engine:  {info['numpy_version']} (external={info['has_real_numpy']})")
+        print(f"  • Crossover Ops: {info['hybrid_crossover_ops']:,} FLOPs")
         print(f"  • No-GIL (Free): {info['is_free_threaded']}")
         print(f"  • Python:        {info['python_version']}")
         print(f"  • Platform:      {info['platform']}")

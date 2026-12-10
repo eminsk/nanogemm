@@ -1,3 +1,11 @@
+python-nanogemm (0.4.0-1) unstable; urgency=medium
+
+  * Release version 0.4.0: Hybrid NanoGEMM/NumPy router, latest NumPy 2.5.5 support,
+    built-in NumPy compat layer for PyPy 3.8-3.12 / CPython 3.16, 1x16/1x8 SIMD
+    vector-matrix kernels, and drop-in accelerate_numpy() support.
+
+ -- eminsk <M_N_N@tut.by>  Thu, 10 Dec 2026 11:10:00 +0000
+
 python-nanogemm (0.3.8-1) unstable; urgency=medium
 
   * Release version 0.3.8 with Python 3.16 support and pure-Python matmul fallback.

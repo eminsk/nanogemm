@@ -18,10 +18,7 @@ import sys
 import time
 from typing import Any, Dict, List, Optional
 
-try:
-    import numpy as np
-except (ImportError, ModuleNotFoundError):
-    np = None
+from nanogemm import np as _ng_np
 
 import nanogemm
 from nanogemm import __version__
@@ -127,6 +124,10 @@ MCP_TOOLS_SCHEMA: List[Dict[str, Any]] = [
                 "version": {"type": "string"},
                 "simd_isa": {"type": "string"},
                 "active_backend": {"type": "string"},
+                "numpy_version": {"type": "string"},
+                "has_real_numpy": {"type": "boolean"},
+                "hybrid_crossover_ops": {"type": "integer"},
+                "numpy_accelerated": {"type": "boolean"},
                 "is_free_threaded": {"type": "boolean"},
                 "python_version": {"type": "string"},
                 "platform": {"type": "string"},
@@ -217,19 +218,19 @@ class NanoGEMMMCPServer:
 
     def _call_tool(self, name: str, args: Dict[str, Any]) -> Any:
         if name == "gemm_benchmark":
-            if np is None:
-                raise RuntimeError("NumPy is required for gemm_benchmark.")
+            if not nanogemm.has_numpy():
+                raise RuntimeError("External NumPy is required for gemm_benchmark comparison.")
             m = max(16, min(1024, int(args.get("m", 128))))
             k = max(16, min(1024, int(args.get("k", 128))))
             n = max(16, min(1024, int(args.get("n", 128))))
             iters = max(1, min(100, int(args.get("iterations", 20))))
 
-            a = np.random.randn(m, k).astype(np.float32)
-            b = np.random.randn(k, n).astype(np.float32)
+            a = _ng_np.random.randn(m, k).astype(_ng_np.float32)
+            b = _ng_np.random.randn(k, n).astype(_ng_np.float32)
 
             # Warmup
             nanogemm.matmul(a, b)
-            np.dot(a, b)
+            _ng_np.dot(a, b)
 
             # NanoGEMM timing
             t0 = time.perf_counter()
@@ -240,7 +241,7 @@ class NanoGEMMMCPServer:
             # NumPy timing
             t0 = time.perf_counter()
             for _ in range(iters):
-                c_np = np.dot(a, b)
+                c_np = _ng_np.dot(a, b)
             t_np_us = ((time.perf_counter() - t0) / iters) * 1e6
 
             ops = 2.0 * m * k * n
@@ -261,15 +262,13 @@ class NanoGEMMMCPServer:
             }
 
         if name == "gemm_multiply":
-            if np is None:
-                raise RuntimeError("NumPy is required for gemm_multiply.")
             raw_a = args.get("matrix_a")
             raw_b = args.get("matrix_b")
             if raw_a is None or raw_b is None:
                 raise ValueError("Arguments 'matrix_a' and 'matrix_b' are required.")
 
-            a = np.array(raw_a, dtype=np.float32)
-            b = np.array(raw_b, dtype=np.float32)
+            a = _ng_np.array(raw_a, dtype=_ng_np.float32)
+            b = _ng_np.array(raw_b, dtype=_ng_np.float32)
             alpha = float(args.get("alpha", 1.0))
             beta = float(args.get("beta", 0.0))
 
@@ -283,8 +282,8 @@ class NanoGEMMMCPServer:
             else:
                 c = nanogemm.sgemm(a, b, alpha=alpha, beta=beta)
 
-            frobenius_norm = float(np.linalg.norm(c))
-            trace_val = float(np.trace(c)) if c.shape[0] == c.shape[1] else None
+            frobenius_norm = float(_ng_np.linalg.norm(c))
+            trace_val = float(_ng_np.trace(c)) if c.shape[0] == c.shape[1] else None
 
             # For small matrices return full matrix; for large ones return truncated preview
             if c.shape[0] <= 32 and c.shape[1] <= 32:
@@ -305,6 +304,10 @@ class NanoGEMMMCPServer:
                 "version": __version__,
                 "simd_isa": nanogemm.get_simd_isa(),
                 "active_backend": nanogemm.get_backend(),
+                "numpy_version": nanogemm.numpy_version(),
+                "has_real_numpy": nanogemm.has_numpy(),
+                "hybrid_crossover_ops": nanogemm.get_crossover_ops(),
+                "numpy_accelerated": nanogemm.is_numpy_accelerated(),
                 "is_free_threaded": is_nogil,
                 "python_version": sys.version.split()[0],
                 "platform": platform.platform(),

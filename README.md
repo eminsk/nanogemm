@@ -41,7 +41,7 @@
 | **Conda (conda-forge)** | `conda install -c conda-forge nanogemm` |
 | **Conda (Anaconda Cloud)** | `conda install -c m_n_nik nanogemm` |
 | **Ubuntu / Debian (APT PPA)** | `curl -sS https://eminsk.github.io/ppa/setup.sh \| sudo bash`<br>`sudo apt install python3-nanogemm` |
-| **Ubuntu / Debian (.deb)** | `sudo dpkg -i python3-nanogemm_0.3.8-1_amd64.deb` |
+| **Ubuntu / Debian (.deb)** | `sudo dpkg -i python3-nanogemm_0.4.0-1_amd64.deb` |
 
 ```bash
 pip install nanogemm
@@ -49,9 +49,9 @@ pip install nanogemm
 uv add nanogemm
 ```
 
-**NanoGEMM** is a minimalist, bare-metal General Matrix Multiplication (GEMM) engine designed for sub-microsecond CPU inference and high-performance computing in Python.
+**NanoGEMM v0.4.0** is a minimalist, bare-metal General Matrix Multiplication (GEMM) engine with **adaptive hybrid NumPy routing** and **built-in NumPy integration (`ng.np`)**, designed for sub-microsecond CPU inference and high-performance computing in Python.
 
-Built with direct **AVX2 / FMA (256-bit SIMD)** and **ARM NEON (128-bit SIMD)** assembly-level register tiling and cache blocking, NanoGEMM eliminates the heavy function-call dispatch, thread-pool barriers, and memory-packing overhead of heavyweight BLAS libraries (OpenBLAS, MKL) for small-to-medium tensors.
+Built with direct **AVX2 / FMA (256-bit SIMD)**, **ARM NEON (128-bit SIMD)**, and **Flat Assembler (FASM)** microkernels, NanoGEMM automatically runs its bare-metal SIMD engine wherever NumPy is slower (small/medium/skinny matrices, INT8, batched attention) and delegates large dense GEMMs to multi-threaded NumPy BLAS — guaranteeing **zero slowdown across all matrix sizes**.
 
 ---
 
@@ -59,10 +59,10 @@ Built with direct **AVX2 / FMA (256-bit SIMD)** and **ARM NEON (128-bit SIMD)** 
 
 | Runtime / Implementation | Supported Versions | Execution Mode | Status |
 |:---|:---|:---|:---:|
-| **CPython (Standard)** | 3.8, 3.9, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16 (Alpha) | Native C AVX2/FMA + Buffer Protocol | ✅ Fully Supported |
-| **CPython (Free-Threaded)** | 3.13t, 3.14t, 3.15t | Multi-core No-GIL (`Py_BEGIN_ALLOW_THREADS`) | ✅ Fully Supported |
-| **PyPy (JIT Accelerated)** | 3.8, 3.9, 3.10, 3.11, 3.12 | High-speed JIT tracing / Pure ctypes FASM fallback | ✅ Fully Supported |
-| **Operating Systems** | Windows (7, 8, 10, 11), Linux, macOS (Intel & Apple Silicon) | x86_64, ARM64 | ✅ Fully Supported |
+| **CPython (Standard)** | 3.8, 3.9, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16 (Alpha) | Native C AVX2/FMA + Built-in Latest NumPy (up to 2.5.5) | ✅ Fully Supported |
+| **CPython (Free-Threaded)** | 3.13t, 3.14t, 3.15t, 3.16t | Multi-core No-GIL (`Py_BEGIN_ALLOW_THREADS` + `Py_MOD_GIL_NOT_USED`) | ✅ Fully Supported |
+| **PyPy (JIT Accelerated)** | 3.8, 3.9, 3.10, 3.11, 3.12 | High-speed FASM ctypes + Built-in `ng.np` compat engine | ✅ Fully Supported |
+| **Operating Systems** | Windows, Linux, macOS (Intel & Apple Silicon) | x86_64, ARM64 | ✅ Fully Supported |
 
 ---
 
@@ -188,10 +188,15 @@ pip install nanogemm
 uv add nanogemm
 ```
 
-> **Python Compatibility:** Fully tested and verified across **Python 3.9 through 3.15 (including 3.15.0rc2)**.
+> **Python Compatibility:** Fully tested and verified across **CPython 3.8–3.16**, **Free-Threaded No-GIL 3.13t–3.16t**, and **PyPy 3.8–3.12**.
+>
+> 🔢 **Built-in NumPy & Hybrid Auto-Router:**
+> * `pip install nanogemm` automatically bundles the latest compatible NumPy (up to **2.5.5** on Python 3.12–3.15 / 3.14t–3.15t, **2.4.6** on 3.11/3.13/3.13t, **2.2.6** on 3.10, **2.0.2** on 3.9, **1.24.4** on 3.8) and provides a zero-dependency NumPy-compatible `ng.np` fallback on PyPy 3.12 and CPython 3.16.
+> * **Adaptive Hybrid Engine (`backend="auto"`):** Automatically selects NanoGEMM where NumPy is slower and NumPy BLAS where NumPy is faster (`ng.calibrate()` tunes the crossover live on your CPU).
+> * **Drop-in NumPy Acceleration:** Use `ng.accelerate_numpy()` or `with ng.accelerated_numpy():` to accelerate standard `np.matmul` / `np.dot` calls.
 >
 > ⚡ **No-GIL & Free-Threaded Ready (PEP 703):**
-> * **Free-Threaded CPython:** Explicitly declares `Py_MOD_GIL_NOT_USED` to run safely without re-enabling the GIL under `python3.13t`, `3.14t`, and `3.15t`.
+> * **Free-Threaded CPython:** Explicitly declares `Py_MOD_GIL_NOT_USED` to run safely without re-enabling the GIL under `python3.13t`, `3.14t`, `3.15t`, and `3.16t`.
 > * **GIL-Releasing Operations:** Automatically releases the GIL (`Py_BEGIN_ALLOW_THREADS`) during hardware SIMD execution, allowing Python threads (`threading.Thread`, `ThreadPoolExecutor`) to run matrix multiplications concurrently across multiple CPU cores without lock contention.
 
 ### Build from Source
@@ -204,18 +209,24 @@ pip install -e .
 ### Python Usage
 ```python
 import nanogemm as ng
-import numpy as np
 
-# Verify SIMD hardware acceleration
-print("Active ISA:", ng.get_simd_isa())
-# Output: Active ISA: AVX2+FMA (256-bit SIMD, 6x16 register tiling)
+# Use the built-in / integrated NumPy module (latest NumPy or zero-dep compat layer on PyPy 3.12 / 3.16)
+np = ng.np
+print("Active ISA:", ng.get_simd_isa(), "| NumPy:", ng.numpy_version())
+
+# Auto-calibrate hybrid NanoGEMM <-> NumPy crossover for this CPU (optional)
+ng.calibrate()
 
 # Allocate input matrices
 A = np.random.randn(32, 64).astype(np.float32)
 B = np.random.randn(64, 128).astype(np.float32)
 
-# Direct hardware-accelerated MatMul: C = A @ B (supports 2D, 3D, and 4D tensors)
+# Hybrid MatMul: uses NanoGEMM where NumPy is slower, NumPy BLAS on large dense tensors
 C = ng.matmul(A, B)
+
+# Transparently accelerate existing np.matmul / np.dot calls:
+with ng.accelerated_numpy():
+    fast_small = np.matmul(A[:16, :16], B[:16, :16])  # routed to NanoGEMM!
 
 # Pre-allocated zero-copy output buffer for maximum throughput:
 out = np.empty((32, 128), dtype=np.float32)

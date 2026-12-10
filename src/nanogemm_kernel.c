@@ -89,6 +89,40 @@ static inline void sgemm_microkernel_4x8_neon(
     STORE_ROW_NEON(3, c30, c31);
     #undef STORE_ROW_NEON
 }
+
+static inline void sgemm_microkernel_1x8_neon(
+    int K,
+    const float* A, int lda,
+    const float* B, int ldb,
+    float* C, int ldc,
+    float alpha, float beta,
+    int is_first_k)
+{
+    (void)lda;
+    (void)ldc;
+    float32x4_t c00 = vdupq_n_f32(0.0f);
+    float32x4_t c01 = vdupq_n_f32(0.0f);
+
+    for (int k = 0; k < K; ++k) {
+        float32x4_t b0 = vld1q_f32(&B[k * ldb]);
+        float32x4_t b1 = vld1q_f32(&B[k * ldb + 4]);
+        float a0 = A[k];
+        c00 = vmlaq_n_f32(c00, b0, a0);
+        c01 = vmlaq_n_f32(c01, b1, a0);
+    }
+
+    float32x4_t valpha = vdupq_n_f32(alpha);
+    float32x4_t vbeta  = vdupq_n_f32(beta);
+    if (is_first_k && beta == 0.0f) {
+        vst1q_f32(C,     vmulq_f32(c00, valpha));
+        vst1q_f32(C + 4, vmulq_f32(c01, valpha));
+    } else {
+        float32x4_t old_lo = vld1q_f32(C);
+        float32x4_t old_hi = vld1q_f32(C + 4);
+        vst1q_f32(C,     vmlaq_f32(vmulq_f32(old_lo, vbeta), c00, valpha));
+        vst1q_f32(C + 4, vmlaq_f32(vmulq_f32(old_hi, vbeta), c01, valpha));
+    }
+}
 #endif
 
 #if defined(NANOGEMM_X86_AVX2)
@@ -431,6 +465,73 @@ static inline void sgemm_microkernel_2x8_avx2(
 
     #undef STORE_ROW_2x8
 }
+
+/* -------------------------------------------------------------
+ * AVX2 + FMA 1x16 and 1x8 Microkernels (Vector-Matrix / 1-row tail)
+ * ------------------------------------------------------------- */
+NANOGEMM_AVX2_TARGET
+static inline void sgemm_microkernel_1x16_avx2(
+    int K,
+    const float* A, int lda,
+    const float* B, int ldb,
+    float* C, int ldc,
+    float alpha, float beta,
+    int is_first_k)
+{
+    (void)lda;
+    (void)ldc;
+    __m256 c0 = _mm256_setzero_ps();
+    __m256 c1 = _mm256_setzero_ps();
+
+    for (int k = 0; k < K; ++k) {
+        __m256 b0 = _mm256_loadu_ps(&B[k * ldb]);
+        __m256 b1 = _mm256_loadu_ps(&B[k * ldb + 8]);
+        __m256 a0 = _mm256_set1_ps(A[k]);
+        c0 = _mm256_fmadd_ps(a0, b0, c0);
+        c1 = _mm256_fmadd_ps(a0, b1, c1);
+    }
+
+    __m256 valpha = _mm256_set1_ps(alpha);
+    if (is_first_k && beta == 0.0f) {
+        _mm256_storeu_ps(C,     _mm256_mul_ps(c0, valpha));
+        _mm256_storeu_ps(C + 8, _mm256_mul_ps(c1, valpha));
+    } else {
+        __m256 cur0 = _mm256_loadu_ps(C);
+        __m256 cur1 = _mm256_loadu_ps(C + 8);
+        __m256 vbeta = _mm256_set1_ps(beta);
+        _mm256_storeu_ps(C,     _mm256_fmadd_ps(c0, valpha, _mm256_mul_ps(cur0, vbeta)));
+        _mm256_storeu_ps(C + 8, _mm256_fmadd_ps(c1, valpha, _mm256_mul_ps(cur1, vbeta)));
+    }
+}
+
+NANOGEMM_AVX2_TARGET
+static inline void sgemm_microkernel_1x8_avx2(
+    int K,
+    const float* A, int lda,
+    const float* B, int ldb,
+    float* C, int ldc,
+    float alpha, float beta,
+    int is_first_k)
+{
+    (void)lda;
+    (void)ldc;
+    __m256 c0 = _mm256_setzero_ps();
+
+    for (int k = 0; k < K; ++k) {
+        __m256 b0 = _mm256_loadu_ps(&B[k * ldb]);
+        __m256 a0 = _mm256_set1_ps(A[k]);
+        c0 = _mm256_fmadd_ps(a0, b0, c0);
+    }
+
+    __m256 valpha = _mm256_set1_ps(alpha);
+    if (is_first_k && beta == 0.0f) {
+        _mm256_storeu_ps(C, _mm256_mul_ps(c0, valpha));
+    } else {
+        __m256 cur0 = _mm256_loadu_ps(C);
+        __m256 vbeta = _mm256_set1_ps(beta);
+        _mm256_storeu_ps(C, _mm256_fmadd_ps(c0, valpha, _mm256_mul_ps(cur0, vbeta)));
+    }
+}
 #endif
 
 
@@ -521,13 +622,24 @@ NANOGEMM_API void nanogemm_sgemm(
                             alpha, current_beta, is_first_k);
                     }
                 }
-                if (i < m_block) {
-                    sgemm_edge_kernel(
-                        m_block - i, n_block, k_block,
-                        &A_tile[i * lda], lda,
-                        &B_tile[0], ldb,
-                        &C_tile[i * ldc], ldc,
-                        alpha, current_beta, is_first_k);
+                for (; i < m_block; ++i) {
+                    int j = 0;
+                    for (; j <= n_block - 8; j += 8) {
+                        sgemm_microkernel_1x8_neon(
+                            k_block,
+                            &A_tile[i * lda], lda,
+                            &B_tile[j], ldb,
+                            &C_tile[i * ldc + j], ldc,
+                            alpha, current_beta, is_first_k);
+                    }
+                    if (j < n_block) {
+                        sgemm_edge_kernel(
+                            1, n_block - j, k_block,
+                            &A_tile[i * lda], lda,
+                            &B_tile[j], ldb,
+                            &C_tile[i * ldc + j], ldc,
+                            alpha, current_beta, is_first_k);
+                    }
                 }
 #elif defined(NANOGEMM_X86_AVX2)
                 int i = 0;
@@ -615,14 +727,33 @@ NANOGEMM_API void nanogemm_sgemm(
                             alpha, current_beta, is_first_k);
                     }
                 }
-                // 4. Remaining 1 row for odd dimensions
-                if (i < m_block) {
-                    sgemm_edge_kernel(
-                        m_block - i, n_block, k_block,
-                        &A_tile[i * lda], lda,
-                        &B_tile[0], ldb,
-                        &C_tile[i * ldc], ldc,
-                        alpha, current_beta, is_first_k);
+                // 4. Remaining 1 row for odd dimensions or M=1 vector-matrix multiply
+                for (; i < m_block; ++i) {
+                    int j = 0;
+                    for (; j <= n_block - 16; j += 16) {
+                        sgemm_microkernel_1x16_avx2(
+                            k_block,
+                            &A_tile[i * lda], lda,
+                            &B_tile[j], ldb,
+                            &C_tile[i * ldc + j], ldc,
+                            alpha, current_beta, is_first_k);
+                    }
+                    for (; j <= n_block - 8; j += 8) {
+                        sgemm_microkernel_1x8_avx2(
+                            k_block,
+                            &A_tile[i * lda], lda,
+                            &B_tile[j], ldb,
+                            &C_tile[i * ldc + j], ldc,
+                            alpha, current_beta, is_first_k);
+                    }
+                    if (j < n_block) {
+                        sgemm_edge_kernel(
+                            1, n_block - j, k_block,
+                            &A_tile[i * lda], lda,
+                            &B_tile[j], ldb,
+                            &C_tile[i * ldc + j], ldc,
+                            alpha, current_beta, is_first_k);
+                    }
                 }
 #else
                 sgemm_edge_kernel(
@@ -650,7 +781,7 @@ NANOGEMM_API const char* nanogemm_simd_isa(void)
 {
 #if defined(NANOGEMM_ARM_NEON)
     return "ARM NEON (128-bit SIMD, 4x8 register tiling)";
-#elif defined(__AVX2__) && defined(__FMA__)
+#elif defined(__AVX2__) && (defined(__FMA__) || defined(_MSC_VER))
     return "AVX2+FMA (256-bit SIMD, 6x16 register tiling)";
 #elif defined(__AVX2__)
     return "AVX2 (256-bit SIMD)";

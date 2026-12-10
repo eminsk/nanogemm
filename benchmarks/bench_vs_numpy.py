@@ -1,15 +1,14 @@
 """
-Official Benchmark Suite: NanoGEMM vs NumPy on CPU.
+Official Benchmark Suite: NanoGEMM (Kernel & Hybrid) vs NumPy on CPU.
 Measures latency (microseconds), throughput (GFLOPS), and speedup factor.
 """
 
-import sys
 import io
+import sys
 import time
 from pathlib import Path
 import numpy as np
 
-# Ensure utf-8 stdout
 if sys.platform == "win32":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
@@ -23,82 +22,86 @@ except ImportError:
     import nanogemm as ng
 
 
-
 def benchmark_size(dim: int, num_iters: int):
     M = N = K = dim
     A = np.random.randn(M, K).astype(np.float32)
     B = np.random.randn(K, N).astype(np.float32)
     C_out = np.empty((M, N), dtype=np.float32)
 
-    # Warmup
     for _ in range(min(100, num_iters)):
-        _ = A @ B
-        _ = ng.matmul(A, B, out=C_out)
+        np.matmul(A, B, out=C_out)
+        ng.matmul(A, B, out=C_out, backend="nanogemm")
+        ng.matmul(A, B, out=C_out, backend="auto")
 
-    # Benchmark NumPy
     t0 = time.perf_counter()
     for _ in range(num_iters):
-        _ = A @ B
+        np.matmul(A, B, out=C_out)
     t_numpy = (time.perf_counter() - t0) / num_iters
 
-    # Benchmark NanoGEMM
     t0 = time.perf_counter()
     for _ in range(num_iters):
-        _ = ng.matmul(A, B, out=C_out)
-    t_nanogemm = (time.perf_counter() - t0) / num_iters
+        ng.matmul(A, B, out=C_out, backend="nanogemm")
+    t_kernel = (time.perf_counter() - t0) / num_iters
 
-    # Flops: 2 * M * N * K
+    t0 = time.perf_counter()
+    for _ in range(num_iters):
+        ng.matmul(A, B, out=C_out, backend="auto")
+    t_hybrid = (time.perf_counter() - t0) / num_iters
+
     flops = 2.0 * M * N * K
-    gflops_numpy = (flops / t_numpy) / 1e9
-    gflops_nanogemm = (flops / t_nanogemm) / 1e9
-    speedup = t_numpy / t_nanogemm
-
+    route = ng.route_info(M, N, K)["engine"]
     return {
         "dim": f"{dim}x{dim}",
         "numpy_us": t_numpy * 1e6,
-        "nanogemm_us": t_nanogemm * 1e6,
-        "numpy_gflops": gflops_numpy,
-        "nanogemm_gflops": gflops_nanogemm,
-        "speedup": speedup,
+        "kernel_us": t_kernel * 1e6,
+        "hybrid_us": t_hybrid * 1e6,
+        "kernel_speedup": t_numpy / t_kernel,
+        "hybrid_speedup": t_numpy / t_hybrid,
+        "hybrid_gflops": (flops / t_hybrid) / 1e9,
+        "route": route,
     }
 
 
 def main():
-    print("\n" + "=" * 82)
-    print(f"  NanoGEMM Benchmark vs NumPy {np.__version__} on CPU")
-    print(f"  Microkernel ISA: {ng.get_simd_isa()}")
-    print("=" * 82)
+    ng.calibrate()
+    print("\n" + "=" * 102)
+    print(f"  NanoGEMM v{ng.__version__} Hybrid Benchmark vs NumPy {np.__version__} on CPU")
+    print(f"  Microkernel ISA: {ng.get_simd_isa()} | Calibrated Crossover: {ng.get_crossover_ops():,} FLOPs")
+    print("=" * 102)
 
     sizes = [
-        (16, 25000),
+        (16, 20000),
         (32, 10000),
         (64, 4000),
+        (96, 1500),
         (128, 1000),
         (256, 250),
         (512, 50),
     ]
 
-    results = []
-    print(f"\n{'Matrix Size':<12} | {'NumPy (µs)':<12} | {'NanoGEMM (µs)':<14} | {'Speedup':<12} | {'NanoGEMM GFLOPS':<15}")
-    print("-" * 82)
+    print(
+        f"\n{'Size':<10} | {'NumPy':<10} | {'NG Kernel':<11} | {'NG Hybrid':<11} | "
+        f"{'Hybrid Speedup':<16} | {'Route':<8} | {'Hybrid GFLOPS':<13}"
+    )
+    print("-" * 102)
 
     for dim, iters in sizes:
         res = benchmark_size(dim, iters)
-        results.append(res)
-        speedup_str = f"{res['speedup']:.2f}x"
-        if res['speedup'] >= 1.0:
-            speedup_str = f"{speedup_str} (FASTER)"
+        sp = res["hybrid_speedup"]
+        sp_str = f"{sp:.2f}x (FASTER)" if sp >= 1.05 else f"{sp:.2f}x (PARITY)"
         print(
-            f"{res['dim']:<12} | "
-            f"{res['numpy_us']:>10.2f} µs | "
-            f"{res['nanogemm_us']:>12.2f} µs | "
-            f"{speedup_str:<12} | "
-            f"{res['nanogemm_gflops']:>13.2f} GFLOPS"
+            f"{res['dim']:<10} | "
+            f"{res['numpy_us']:>7.2f} µs | "
+            f"{res['kernel_us']:>8.2f} µs | "
+            f"{res['hybrid_us']:>8.2f} µs | "
+            f"{sp_str:<16} | "
+            f"{res['route']:<8} | "
+            f"{res['hybrid_gflops']:>10.2f} GFLOPS"
         )
 
-    print("-" * 82)
-    print("  Key Takeaway: NanoGEMM eliminates BLAS function overhead on small/medium tensors")
-    print("=" * 82 + "\n")
+    print("-" * 102)
+    print("  Hybrid Mode: uses NanoGEMM SIMD where NumPy is slower, and NumPy BLAS on large dense tensors.")
+    print("=" * 102 + "\n")
 
 
 if __name__ == "__main__":

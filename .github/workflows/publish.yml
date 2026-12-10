@@ -1,4 +1,4 @@
-name: Publish to PyPI
+name: Publish to PyPI & GitHub Release
 
 on:
   workflow_dispatch:
@@ -7,33 +7,72 @@ on:
       - "v*"
 
 jobs:
-  build-and-publish:
+  build-sdist:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          allow-prereleases: true
-
-      - name: Install build tooling
+          python-version: "3.13"
+      - name: Build sdist
         run: |
-          python -m pip install --upgrade pip build setuptools wheel
+          python -m pip install --upgrade pip build
+          python -m build --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pypi-sdist
+          path: dist/*.tar.gz
 
-      - name: Build sdist and universal wheel
+  build-wheels:
+    needs: build-sdist
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build native wheels with cibuildwheel
         env:
-          NANOGEMM_PURE_PYTHON: "1"
-        run: python -m build --sdist --wheel
+          CIBW_BUILD: "cp38-* cp39-* cp310-* cp311-* cp312-* cp313-* cp313t-* cp314-* cp314t-* cp315-* cp315t-*"
+          CIBW_SKIP: "*-win32 *-manylinux_i686 *-musllinux_*"
+          CIBW_ENABLE: "cpython-freethreading"
+          CIBW_BUILD_VERBOSITY: "1"
+        run: |
+          python -m pip install --upgrade pip cibuildwheel
+          python -m cibuildwheel --output-dir wheelhouse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pypi-wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  publish:
+    needs: [build-sdist, build-wheels]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-all
+          merge-multiple: true
 
       - name: Publish to PyPI
-        if: success()
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
+          packages-dir: dist-all/
           skip-existing: true
           verify-metadata: false
           password: ${{ secrets.PYPI_API_TOKEN }}
+
+      - name: Attach distributions to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist-all/*

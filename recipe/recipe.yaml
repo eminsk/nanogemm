@@ -1,6 +1,6 @@
 context:
   name: nanogemm
-  version: "0.3.13"
+  version: "0.4.0"
 
 package:
   name: ${{ name }}
@@ -29,6 +29,7 @@ requirements:
     - wheel
   run:
     - python >=3.8
+    - numpy >=1.20.0
 
 tests:
   - python:
