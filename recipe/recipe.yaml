@@ -1,6 +1,11 @@
 context:
   name: nanogemm
   version: "0.4.2"
+  # Upstream requires-python is >=3.8 and the conda build always disables the
+  # optional C extension (NANOGEMM_PURE_PYTHON=1 below), so one noarch artifact
+  # covers every interpreter: CPython 3.8-3.15, free-threaded 3.13t-3.15t,
+  # PyPy 3.8/3.9 and future CPython 3.16.
+  python_min: "3.8"
 
 package:
   name: ${{ name }}
@@ -15,7 +20,7 @@ build:
   script:
     env:
       NANOGEMM_PURE_PYTHON: "1"
-    content: ${{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv
+    content: ${{ PYTHON }} -m pip install . --no-deps --no-build-isolation -vv --disable-pip-version-check
   python:
     entry_points:
       - nanogemm = nanogemm.cli:main
@@ -23,22 +28,32 @@ build:
 
 requirements:
   host:
-    - python >=3.8
+    - python ${{ python_min }}.*
     - pip
     - setuptools >=61.0
     - wheel
   run:
-    - python >=3.8
+    - python >=${{ python_min }}
+    # Resolved by conda for the installed interpreter: upstream's numpy pins
+    # are Python-version specific and cannot be encoded in a noarch recipe.
     - numpy >=1.20.0
+    # Upstream: `typing-extensions>=4.0; python_version < "3.10"`. A noarch
+    # artifact cannot carry that condition, so it is declared unconditionally.
+    - typing_extensions >=4.0
 
 tests:
   - python:
       imports:
         - nanogemm
-      pip_check: false
+      pip_check: true
+      python_version:
+        - ${{ python_min }}.*
+        - "*"
+  - script:
+      - nanogemm --help
 
 about:
   homepage: https://github.com/eminsk/nanogemm
   license: MIT
   summary: Minimalist, bare-metal SIMD & Assembly GEMM engine for Python
-
+  repository: https://github.com/eminsk/nanogemm
