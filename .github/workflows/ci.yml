@@ -8,6 +8,7 @@ on:
 
 jobs:
   test:
+    name: Test ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -40,6 +41,18 @@ jobs:
             python-version: "3.8"
           - os: ubuntu-22.04
             python-version: "3.9"
+          # Linux ARM64 (aarch64) on a native runner: covers the NEON
+          # microkernel used on Apple Silicon, AWS Graviton and Ampere Altra.
+          - os: ubuntu-24.04-arm
+            python-version: "3.11"
+          - os: ubuntu-24.04-arm
+            python-version: "3.12"
+          - os: ubuntu-24.04-arm
+            python-version: "3.13"
+          - os: ubuntu-24.04-arm
+            python-version: "3.14"
+          - os: ubuntu-24.04-arm
+            python-version: "3.15"
 
     steps:
     - uses: actions/checkout@v4
