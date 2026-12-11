@@ -27,6 +27,21 @@ jobs:
           chmod +x "$HOME/.local/bin/rattler-build"
           echo "$HOME/.local/bin" >> $GITHUB_PATH
 
+      - name: Install Anaconda Client
+        run: |
+          pip install --upgrade anaconda-client
+
+      - name: Validate Anaconda credentials
+        env:
+          ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANACONDA_API_TOKEN:-}" ]]; then
+            echo "::error::The ANACONDA_API_TOKEN repository secret is missing."
+            exit 1
+          fi
+          anaconda --token "$ANACONDA_API_TOKEN" whoami
+
       - name: Build Conda Package
         run: |
           rattler-build build -c conda-forge --recipe recipe/recipe.yaml --output-dir dist/conda/
@@ -37,13 +52,10 @@ jobs:
         with:
           files: dist/conda/noarch/*.conda
 
-      - name: Install Anaconda Client
-        run: |
-          pip install --upgrade anaconda-client
-
       - name: Upload to Anaconda.org
         if: success()
         env:
           ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_API_TOKEN }}
         run: |
+          set -euo pipefail
           anaconda --token "$ANACONDA_API_TOKEN" upload --user m_n_nik dist/conda/noarch/*.conda --skip-existing
