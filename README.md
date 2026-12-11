@@ -62,6 +62,7 @@ Built with direct **AVX2 / FMA (256-bit SIMD)**, **ARM NEON (128-bit SIMD)**, an
 | **CPython (Standard)** | 3.8, 3.9, 3.10, 3.11, 3.12, 3.13, 3.14, 3.15, 3.16 (Alpha) | Native C AVX2/FMA + Built-in Latest NumPy (up to 2.5.5) | ✅ Fully Supported |
 | **CPython (Free-Threaded)** | 3.13t, 3.14t, 3.15t, 3.16t | Multi-core No-GIL (`Py_BEGIN_ALLOW_THREADS` + `Py_MOD_GIL_NOT_USED`) | ✅ Fully Supported |
 | **PyPy (JIT Accelerated)** | 3.8, 3.9, 3.10, 3.11, 3.12 | High-speed FASM ctypes + Built-in `ng.np` compat engine | ✅ Fully Supported |
+| **Conda (conda-forge)** | Single `noarch: python` build with `python >=3.8`: installs on every interpreter the channel ships — CPython 3.8-3.15, free-threaded 3.13t-3.15t and PyPy 3.8/3.9 (no compilation, nothing is rebuilt per interpreter) | Pure-Python payload + `numpy` resolved by conda | ✅ Fully Supported |
 | **Operating Systems** | Windows, Linux, macOS (Intel & Apple Silicon) | x86_64, ARM64 | ✅ Fully Supported |
 
 ---
